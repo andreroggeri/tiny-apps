@@ -112,7 +112,17 @@ backend is one adapter and one line in the registry.
 | `llama_server_audio` | pharos, voice note in, typed row out, one hop |
 | `two_hop` | a transcriber in front of any text backend — the shape #7 assumed |
 | `openrouter` | the hosted comparison, with cost per thousand calls |
-| `laya` | a decision model through its Python SDK; routing only, and the only backend that emits probabilities |
+| `llama_server_systemone` | pharos, `/v1/systemone` — typed decision models, one `choice` question per forward pass, returns a probability per option plus a confidence |
+| `llama_server_systemone_audio` | the same, with the voice note in place of the text: one hop from audio to typed intent |
+| `laya` | a decision model through its Python SDK, for checkpoints with no GGUF |
+
+**A decision model is not a chat model.** `kev-4b`, `d1-2b`, `laya`, `julia-1`
+and `d1-omni-2b` answer `/v1/chat/completions` with **HTTP 501** and a pointer
+to `/v1/systemone`; they generate no tokens at all. `jebadiah-4b-v2`,
+`decider-2b-v12`, `decider-flash-v1.2` and `martelo-1` are generative despite
+the family name and take the `json_schema` path like anything else. The split
+decides more than plumbing: **only the `systemone` backends emit
+probabilities**, so Brier and ECE are measurable on those and nowhere else.
 
 `json_schema` and `tools` are separate entries on purpose. They behave
 differently — a model whose chat template carries no tool syntax makes llama.cpp
@@ -179,8 +189,21 @@ run can be re-analysed without re-running it. That directory is gitignored.
 
 ## Measured while building this
 
-Two things turned up that belong to the tickets downstream, recorded here
+Things that turned up and belong to the tickets downstream, recorded here
 because they were found with the instrument rather than argued:
+
+- **Half of #20's shortlist is unreachable over the chat API.** A typed
+  decision model returns `501 — "This model is a decision model without text
+  generation, use /v1/systemone"`. That endpoint answers one `choice` question
+  per forward pass and hands back a full distribution plus a confidence, which
+  is the calibration data #17 needs before it can threshold on anything. The
+  two headline "deciders" from #20 — `jebadiah-4b-v2` and the Perplexity
+  `decider-flash` — are *generative*, so they emit no probabilities and cannot
+  be calibrated at all.
+- **#19's third shape is real and cheap.** `d1-omni-2b` took a voice note
+  straight to a typed intent in **395 ms end to end**, ffmpeg conversion
+  included, with a distribution attached — one hop, no transcription, no
+  second runtime.
 
 - **llama-server will not load an OGG.** A Telegram voice note sent as
   OGG/Opus comes back `Failed to load image or audio file` on build `b11804`;
