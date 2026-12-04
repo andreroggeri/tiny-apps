@@ -207,3 +207,45 @@ def test_a_decision_model_declines_extraction():
     assert b.supports(Call(task="route", text="oi"))
     assert not b.supports(Call(task="extract", text="oi"))
     b.close()
+
+
+# ---------------------------------------------------------------- systemone
+
+
+def test_a_decision_model_answers_routing_only():
+    from frangoeval.backends import Call, build, load_config
+
+    b = build("laya-gguf", load_config(ROOT / "backends.yaml"))
+    assert b.supports(Call(task="route", text="oi"))
+    assert not b.supports(Call(task="extract", text="oi"))
+    b.close()
+
+
+def test_the_systemone_body_asks_one_choice_question_over_the_six_intents():
+    from frangoeval.backends import Call, build, load_config
+
+    b = build("laya-gguf", load_config(ROOT / "backends.yaml"))
+    body = b._body(Call(task="route", text="fiz 12 com 60"))
+    assert body["state"] == "fiz 12 com 60"
+    q = body["questions"]["intent"]
+    assert q["type"] == "choice"
+    assert set(q["criteria"]) == set(schemas.INTENTS)
+    b.close()
+
+
+def test_an_audio_decision_backend_sends_a_data_url_and_no_state(tmp_path):
+    from frangoeval.backends import Call, build, load_config
+
+    wav = tmp_path / "x.wav"
+    wav.write_bytes(b"RIFF\x00\x00\x00\x00WAVEfmt ")  # native format: no ffmpeg
+    b = build("d1-omni-2b-audio", load_config(ROOT / "backends.yaml"))
+    body = b._body(Call(task="route", text=None, audio=wav))
+    assert body["state"] is None
+    assert body["audio"][0].startswith("data:audio/wav;base64,")
+    b.close()
+
+
+def test_the_systemone_prompt_version_is_recorded_not_the_chat_one():
+    from frangoeval import prompts
+
+    assert prompts.SYSTEMONE_PROMPT_VERSION != prompts.ROUTE_PROMPT_VERSION

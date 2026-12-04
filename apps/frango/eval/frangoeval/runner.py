@@ -104,7 +104,11 @@ def run(
         {
             "task": task,
             "input_mode": "audio" if audio else "text",
-            "prompt_version": prompts.PROMPT_VERSION[task],
+            "prompt_version": (
+                prompts.SYSTEMONE_PROMPT_VERSION
+                if str(prov.get("kind", "")).startswith("llama-server:systemone")
+                else prompts.PROMPT_VERSION[task]
+            ),
             "schema_version": schemas.SCHEMA_VERSION[task],
             "harness_host": platform.node(),
             "run_started": _now(),

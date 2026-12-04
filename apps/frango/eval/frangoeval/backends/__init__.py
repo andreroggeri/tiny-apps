@@ -17,6 +17,7 @@ from .base import Backend, Call, Response, quant_of
 from .laya import LayaDecision
 from .llama_server import LlamaServerAudio, LlamaServerSchema, LlamaServerTools
 from .openrouter import OpenRouter
+from .systemone import LlamaServerSystemOne, LlamaServerSystemOneAudio
 
 __all__ = [
     "Backend", "Call", "Response", "quant_of",
@@ -29,6 +30,8 @@ _SIMPLE = {
     "llama_server_audio": LlamaServerAudio,
     "openrouter": OpenRouter,
     "laya": LayaDecision,
+    "llama_server_systemone": LlamaServerSystemOne,
+    "llama_server_systemone_audio": LlamaServerSystemOneAudio,
 }
 
 KINDS = tuple(sorted({*_SIMPLE, "two_hop"}))

@@ -42,3 +42,14 @@ SYSTEM = {"route": ROUTE_SYSTEM, "extract": EXTRACT_SYSTEM}
 PROMPT_VERSION = {"route": ROUTE_PROMPT_VERSION, "extract": EXTRACT_PROMPT_VERSION}
 
 AUDIO_SUFFIX = "\n\nA mensagem está no áudio."
+
+# `/v1/systemone` takes instructions and per-option descriptions instead of a
+# system prompt, so it is a different prompt shape and carries its own
+# version -- a number measured here is not comparable to one from the chat
+# path by prompt alone.
+SYSTEMONE_PROMPT_VERSION = "route.s1"
+
+SYSTEMONE_INSTRUCTIONS = (
+    "Classifique a mensagem curta que a pessoa mandou durante o treino de "
+    "musculação. A fala é informal, abreviada e às vezes com número enrolado."
+)

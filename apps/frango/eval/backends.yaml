@@ -126,79 +126,103 @@ backends:
     prompt_usd_per_mtok: 0.25
     completion_usd_per_mtok: 2.00
 
-  # ---------------------------------------------- decision models (GGUF)
-  # Not downloaded yet. Each `model` is the GGUF's filename without the
-  # extension, which is how pharos names its aliases -- adjust if the router
-  # preset names it differently. Routing only: a decision model has no
-  # extraction to give, so run these with --task route.
+  # ------------------------------------- decision candidates: chat path
+  # Measured on pharos b12977: these four answer /v1/chat/completions and
+  # return 501 on /v1/systemone. Despite the family name they are generative
+  # models, so they are routed through json_schema like any other -- and they
+  # emit **no probabilities**, so Brier and ECE cannot be measured on them.
+  # On pharos as of build b12977. Each `model` is the router's *preset*
+  # alias, not the auto-discovered `models_dir` one (`jebadiah-4b-v2-GGUF`
+  # and friends): both point at the same file, but the preset name is the
+  # intentional one and survives a folder reshuffle.
+  #
+  # Routing only, mostly: a decision model has no extraction to give, so run
+  # these with --task route.
 
   jebadiah-4b-v2:
     kind: llama_server_schema
     <<: *pharos
-    model: jebadiah-4b-v2-Q8_0
+    model: jebadiah-4b-v2
 
   mapika-decider-2b:
     kind: llama_server_schema
     <<: *pharos
-    model: decider-2b-v12-Q8_0
+    model: decider-2b-v12
+
+  # ------------------------------------ typed decision models (systemone)
+  # These four return 501 on /v1/chat/completions: they generate no tokens.
+  # /v1/systemone answers one `choice` question in a single forward pass and
+  # returns a probability per option plus a confidence -- the only backends
+  # where calibration is measurable at all.
 
   kev-4b:
-    kind: llama_server_schema
+    kind: llama_server_systemone
     <<: *pharos
-    model: Kev-4B-Q8_0
+    model: kev-4b
 
-  # Best calibration in the field per #21 (ECE 0.0116), which is the property
-  # the router actually needs -- but llama-server emits no logprobs here, so
-  # the Brier/ECE columns stay empty on this path. Measured through the SDK
-  # backend instead, or via a logprob shim.
+  # Best calibration in the field per #21 (ECE 0.0116), and /v1/systemone
+  # returns the distribution, so that claim is directly checkable here.
   d1-2b:
-    kind: llama_server_schema
+    kind: llama_server_systemone
     <<: *pharos
-    model: d1-2B-Q8_0
+    model: d1-2b
 
   laya-gguf:
-    kind: llama_server_schema
+    kind: llama_server_systemone
     <<: *pharos
-    model: Laya-Q8_0
+    model: laya
 
   julia-1:
-    kind: llama_server_schema
+    kind: llama_server_systemone
     <<: *pharos
-    model: Julia-1-Q8_0
+    model: julia-1
 
   # The routing accuracy ceiling that still fits in a GGUF.
   pplx-decider-flash:
     kind: llama_server_schema
     <<: *pharos
-    model: decider-flash-v1.2-q8_0
+    model: decider-flash-v1.2
 
   # The only natively pt-BR-evaluated candidate in #21's sweep.
   martelo-1:
     kind: llama_server_schema
     <<: *pharos
-    model: Martelo-1.Q8_0
+    model: martelo-1
 
   # ------------------------------------------------------ audio decision
-  # One hop, audio straight to a typed decision. Needs llama.cpp b11960+.
+  # #19's third shape: voice note straight to a typed intent, one hop, no
+  # transcription and no second runtime. Needs b11960+; pharos is on b12977.
 
   d1-omni-2b-audio:
-    kind: llama_server_audio
+    kind: llama_server_systemone_audio
     <<: *pharos
-    model: d1-Omni-2B-Q8_0
+    model: d1-omni-2b
+
+  # The same model reading the text, as the control for what audio costs.
+  d1-omni-2b-text:
+    kind: llama_server_systemone
+    <<: *pharos
+    model: d1-omni-2b
 
   # ---------------------------------------------------------- Qwen4 MoE
   # #11's MoE thesis: 3B active, 35B of knowledge. Needs a build that can
-  # load `qwen4_moe` -- b11804 cannot.
+  # load `qwen4_moe`; pharos is on b12977, which can.
 
   qwen4-35b-a3b-schema:
     kind: llama_server_schema
     <<: *pharos
-    model: Qwen4-35B-A3B-UD-Q4_K_M
+    model: qwen4-35b-a3b-q4
 
   qwen4-35b-a3b-tools:
     kind: llama_server_tools
     <<: *pharos
-    model: Qwen4-35B-A3B-UD-Q4_K_M
+    model: qwen4-35b-a3b-q4
+
+  # The same model at Q8_0, to separate quantization loss from model loss.
+  qwen4-35b-a3b-q8-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: qwen4-35b-a3b-q8
 
   # ------------------------------------------------- decision model (SDK)
   # Routing only; a decision model has no extraction to give. Needs
