@@ -132,6 +132,21 @@ def cmd_cases(args) -> int:
     return 0
 
 
+def cmd_collect(args) -> int:
+    from .collect import serve
+
+    root = Path(args.corpus) if args.corpus else DEFAULT_CASES
+    serve(
+        root,
+        host=args.host,
+        port=args.port,
+        transcribe_url=None if args.no_transcribe else args.transcribe_url,
+        transcribe_model=args.transcribe_model,
+        open_browser=not args.no_open,
+    )
+    return 0
+
+
 def cmd_backends(args) -> int:
     config = be.load_config(Path(args.config))
     for name, spec in config.items():
@@ -182,6 +197,27 @@ def main(argv: list[str] | None = None) -> int:
 
     b = sub.add_parser("backends", parents=[common], help="what backends.yaml defines")
     b.set_defaults(func=cmd_backends)
+
+    co = sub.add_parser(
+        "collect", parents=[common],
+        help="record the real corpus in a local page",
+        description=(
+            "Serves a page that names a situation, records you saying it, "
+            "transcribes the recording so you correct text instead of typing "
+            "it, takes your labels, and writes a case into cases/real/. "
+            "The microphone needs a secure context, so use the localhost URL "
+            "it prints -- over the LAN from a phone the browser will refuse "
+            "to record."
+        ),
+    )
+    co.add_argument("--port", type=int, default=8765)
+    co.add_argument("--host", default="127.0.0.1")
+    co.add_argument("--no-open", action="store_true", help="don't open a browser")
+    co.add_argument("--no-transcribe", action="store_true",
+                    help="type the text yourself instead of correcting a transcript")
+    co.add_argument("--transcribe-url", default="http://192.168.15.5:8080")
+    co.add_argument("--transcribe-model", default="gemma-4-E4B-it-Q4_K_M")
+    co.set_defaults(func=cmd_collect)
 
     args = p.parse_args(argv)
     if args.cmd == "curve" and args.shots == "none":

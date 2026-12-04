@@ -216,6 +216,30 @@ because they were found with the instrument rather than argued:
   returned conforming JSON. Whether the *contents* are any good is #19's job to
   measure on real voice notes.
 
+## Collecting the corpus
+
+```bash
+.venv/bin/frango-eval collect
+```
+
+Serves a local page that works through the quotas in `cases/real/README.md`.
+For each one it names a **situation** — never the words — records you saying
+it, transcribes the recording with the local audio model so you correct a
+draft instead of typing from scratch, takes the intent and the extraction
+fields, and writes a case straight into `cases/real/` in the format above.
+Audio lands in `cases/real/audio/`, and `GET /api/validate` runs the harness's
+own loader over what has been collected so a bad label is caught at the point
+it is written.
+
+That split is the point. The situation can be specified; the words cannot.
+Convincing gym Portuguese — the swallowed words, the half-mumbled number —
+has to be spoken by someone who talks that way, and the transcript is only
+ever a draft the speaker corrects and signs off on.
+
+The microphone needs a secure context, so use the `localhost` URL it prints;
+over the LAN from a phone the browser will refuse to record. `--no-transcribe`
+turns the model off and lets you type.
+
 ## Tests
 
 ```bash

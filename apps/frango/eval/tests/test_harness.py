@@ -249,3 +249,90 @@ def test_the_systemone_prompt_version_is_recorded_not_the_chat_one():
     from frangoeval import prompts
 
     assert prompts.SYSTEMONE_PROMPT_VERSION != prompts.ROUTE_PROMPT_VERSION
+
+
+# ------------------------------------------------------------------ collect
+
+
+def test_the_quotas_match_the_collection_sheet():
+    from frangoeval import prompts_collect as pc
+
+    assert pc.TOTAL == 50
+    by_intent: dict[str, int] = {}
+    for s in pc.SLOTS:
+        by_intent[s.intent] = by_intent.get(s.intent, 0) + s.n
+    assert by_intent == {
+        "set_log": 20, "deviation": 7, "question": 7,
+        "correction": 6, "session_control": 6, "out_of_scope": 4,
+    }
+
+
+def test_every_slot_asks_for_a_real_intent_and_names_a_situation():
+    from frangoeval import prompts_collect as pc
+
+    for s in pc.SLOTS:
+        assert s.intent in schemas.INTENTS, s.key
+        assert s.situation.strip() and s.why.strip(), s.key
+        assert s.audio <= s.n, s.key
+
+
+def test_a_collected_case_is_one_the_harness_loader_accepts(tmp_path):
+    from frangoeval.collect import Store
+
+    store = Store(tmp_path, None)
+    out = store.save({
+        "slot": "set_clean", "intent": "set_log",
+        "text": "fiz 12 com 60, sobrou umas duas",
+        "extract": {"exercise": "supino inclinado", "sets": [
+            {"load_kind": "kg", "load_value": "60", "reps": "12", "rir": "2", "role": "working"}]},
+    })
+    assert out["id"] == "set_clean-01"
+    loaded = cs.load(tmp_path)          # the harness's own loader, not a copy
+    assert len(loaded) == 1
+    flat = cs.flatten_extract(loaded[0].extract)
+    assert flat["load_value"] == 60.0 and flat["reps"] == 12.0 and flat["rir"] == 2.0
+
+
+def test_ids_keep_counting_within_a_slot(tmp_path):
+    from frangoeval.collect import Store
+
+    store = Store(tmp_path, None)
+    for _ in range(3):
+        store.save({"slot": "oos", "intent": "out_of_scope", "text": "bom dia"})
+    assert [c["id"] for c in store.read()] == ["oos-01", "oos-02", "oos-03"]
+
+
+def test_an_empty_utterance_is_refused(tmp_path):
+    from frangoeval.collect import Store
+
+    with pytest.raises(ValueError, match="empty"):
+        Store(tmp_path, None).save({"slot": "oos", "intent": "out_of_scope", "text": "   "})
+
+
+def test_blank_set_rows_are_dropped_rather_than_saved_as_nulls(tmp_path):
+    from frangoeval.collect import Store
+
+    store = Store(tmp_path, None)
+    store.save({
+        "slot": "set_clean", "intent": "set_log", "text": "fiz 10 com 50",
+        "extract": {"exercise": "", "sets": [
+            {"load_kind": "kg", "load_value": "50", "reps": "10", "rir": "", "role": "working"},
+            {"load_kind": "unknown", "load_value": "", "reps": "", "rir": "", "role": "working"}]},
+    })
+    case = store.read()[0]
+    assert len(case["extract"]["sets"]) == 1
+    assert case["extract"]["exercise"] is None
+
+
+def test_deleting_a_case_takes_its_audio_with_it(tmp_path):
+    import base64
+
+    from frangoeval.collect import Store
+
+    store = Store(tmp_path, None)
+    store.save({"slot": "oos", "intent": "out_of_scope", "text": "oi",
+                "audio_b64": base64.b64encode(b"RIFFxxxxWAVE").decode(), "audio_ext": "wav"})
+    audio = tmp_path / "audio" / "oos-01.wav"
+    assert audio.exists()
+    store.delete("oos-01")
+    assert not audio.exists() and store.read() == []

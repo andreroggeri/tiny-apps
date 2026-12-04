@@ -53,7 +53,7 @@ things, not the easy middle.
 | non-kg load | 3 | a pin position, or weight added to bodyweight |
 | warm-up mentioned | 2 | role has to come out as `warmup`, and it is never asked for |
 
-### Voice (about 20 of the above)
+### Voice (26 of the above)
 
 Record these as Telegram voice notes, in the gym, with the gym's noise.
 Weight them towards `set_log` and towards the sloppy ones: clean studio speech
@@ -71,9 +71,18 @@ anyway, since the terse path never reaches a model.
 
 ## The quickest way to produce it
 
-Say the fifty messages however is easiest — typed in one go, or recorded and
-transcribed. Then the labels get drafted from them and you correct the drafts,
-which is far less work than writing fifty YAML blocks by hand.
+```bash
+cd apps/frango/eval && .venv/bin/frango-eval collect
+```
+
+A local page that names a situation, records you saying it, transcribes the
+recording with the local audio model so you correct text rather than type it,
+takes your labels, and writes the case straight into this directory in the
+format above. It tracks the quotas on this page and tells you what is left.
+
+The microphone needs a secure context, so use the `localhost` URL it prints —
+over the LAN from a phone the browser refuses to record.
 
 The labels are ground truth, so they end up as whatever **you** say they are.
-A label nobody checked is a measurement of whoever wrote it.
+A label nobody checked is a measurement of whoever wrote it — which is why the
+page gives you the *situation* and never the words.
