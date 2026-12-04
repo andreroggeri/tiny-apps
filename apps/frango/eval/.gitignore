@@ -1,0 +1,15 @@
+# The real corpus is André's own gym speech and his own voice. Personal data
+# stays out of git, the same way apps/meal-coach does. The directory and its
+# README stay, so a fresh clone knows what is missing and why.
+cases/real/*
+!cases/real/README.md
+
+# Run output. Regenerate it; never commit it.
+results/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+uv.lock

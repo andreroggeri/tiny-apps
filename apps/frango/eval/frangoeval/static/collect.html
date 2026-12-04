@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>frango · gravar o corpus</title>
+<style>
+  :root{
+    --bg:#14110f; --panel:#1d1917; --line:#2e2824; --ink:#f0ebe5;
+    --dim:#9c9189; --accent:#e8743c; --ok:#5fb37a; --warn:#d9a441;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.5 ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif}
+  header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;
+         padding:14px 20px;border-bottom:1px solid var(--line);
+         position:sticky;top:0;background:var(--bg);z-index:5}
+  header h1{margin:0;font-size:16px;letter-spacing:.02em}
+  header h1 b{color:var(--accent)}
+  .counts{color:var(--dim);font-variant-numeric:tabular-nums;font-size:13px}
+  .bar{flex:1;min-width:120px;height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+  main{display:grid;grid-template-columns:260px 1fr;gap:0;min-height:calc(100vh - 52px)}
+  nav{border-right:1px solid var(--line);padding:12px 0;overflow-y:auto}
+  .slot{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);
+        padding:8px 16px;cursor:pointer;font:inherit;border-left:3px solid transparent}
+  .slot:hover{background:var(--panel)}
+  .slot[aria-current="true"]{background:var(--panel);border-left-color:var(--accent)}
+  .slot .k{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .slot .n{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .slot .n.full{color:var(--ok)}
+  .slot small{color:var(--dim);font-size:11.5px}
+  section{padding:24px 28px;max-width:760px}
+  .situation{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+             padding:20px 22px;margin-bottom:18px}
+  .situation .tag{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+  .situation p{font-size:20px;line-height:1.45;margin:10px 0 0}
+  .situation .why{font-size:12.5px;color:var(--dim);margin-top:12px;font-style:italic}
+  .rec{display:flex;align-items:center;gap:14px;margin:18px 0}
+  button.primary{background:var(--accent);color:#1a1210;border:0;border-radius:var(--radius);
+                 padding:12px 20px;font:600 15px/1 inherit;cursor:pointer}
+  button.primary[disabled]{opacity:.45;cursor:default}
+  button.ghost{background:none;border:1px solid var(--line);color:var(--ink);
+               border-radius:var(--radius);padding:10px 15px;font:inherit;cursor:pointer}
+  button.ghost:hover{border-color:var(--dim)}
+  .mic{width:58px;height:58px;border-radius:50%;border:0;background:var(--accent);
+       color:#1a1210;font-size:22px;cursor:pointer;flex:0 0 auto}
+  .mic.on{background:#d33;color:#fff;animation:pulse 1.1s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 10px rgba(221,51,51,.18)}}
+  .rec .status{color:var(--dim);font-size:13px}
+  audio{height:34px}
+  label.f{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;
+          color:var(--dim);margin:16px 0 6px}
+  textarea,input,select{width:100%;background:var(--panel);border:1px solid var(--line);
+    color:var(--ink);border-radius:var(--radius);padding:11px 13px;font:inherit}
+  textarea{min-height:84px;resize:vertical;font-size:17px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{border:1px solid var(--line);background:var(--panel);color:var(--dim);
+        border-radius:999px;padding:6px 13px;font:13px inherit;cursor:pointer}
+  .chip[aria-pressed="true"]{border-color:var(--accent);color:var(--ink);background:#2a211c}
+  .sets{display:flex;flex-direction:column;gap:8px}
+  .setrow{display:grid;grid-template-columns:1.1fr .9fr .7fr .7fr 1fr auto;gap:7px;align-items:center}
+  .setrow input,.setrow select{padding:8px 9px;font-size:13.5px}
+  .actions{display:flex;gap:10px;align-items:center;margin-top:22px;
+           border-top:1px solid var(--line);padding-top:18px}
+  .msg{font-size:13px}
+  .msg.ok{color:var(--ok)} .msg.err{color:#e4645c}
+  .done h2{font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);
+           margin:28px 0 10px}
+  .done ul{list-style:none;margin:0;padding:0}
+  .done li{display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:7px}
+  .done li:nth-child(odd){background:var(--panel)}
+  .done .id{font:12px ui-monospace,monospace;color:var(--dim);flex:0 0 118px}
+  .done .t{flex:1}
+  .done .x{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px}
+  .done .x:hover{color:#e4645c}
+  .hint{color:var(--dim);font-size:12.5px;margin-top:7px}
+  kbd{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:11.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>frango</b> · gravar o corpus</h1>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="counts" id="counts">…</div>
+</header>
+<main>
+  <nav id="nav"></nav>
+  <section>
+    <div class="situation">
+      <div class="tag" id="s-intent"></div>
+      <p id="s-text">carregando…</p>
+      <div class="why" id="s-why"></div>
+    </div>
+
+    <div class="rec">
+      <button class="mic" id="mic" title="gravar (espaço)">●</button>
+      <div>
+        <div class="status" id="rec-status">clique para gravar — ou só escreva abaixo</div>
+        <audio id="player" controls hidden></audio>
+      </div>
+      <button class="ghost" id="drop" hidden>descartar áudio</button>
+    </div>
+
+    <label class="f" for="text">o que você disse</label>
+    <textarea id="text" placeholder="Diga em voz alta e corrija a transcrição aqui — ou escreva direto, do jeito que você falaria."></textarea>
+    <div class="hint">A transcrição é um rascunho. Corrija para ficar <em>exatamente</em> o que você disse, engolindo palavra e tudo.</div>
+
+    <label class="f">intenção</label>
+    <div class="chips" id="intents"></div>
+
+    <div id="extract-box" hidden>
+      <label class="f">o que a mensagem diz <span style="text-transform:none;letter-spacing:0">(deixe vazio o que ela não disser)</span></label>
+      <input id="exercise" placeholder="exercício — o movimento, sem o aparelho (ex: supino inclinado)">
+      <div class="sets" id="sets" style="margin-top:8px"></div>
+      <button class="ghost" id="addset" style="margin-top:8px;padding:7px 12px;font-size:13px">+ série</button>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="save">salvar e próxima</button>
+      <button class="ghost" id="skip">pular</button>
+      <span class="msg" id="msg"></span>
+    </div>
+
+    <div class="done">
+      <h2>já gravadas <span id="done-n"></span></h2>
+      <ul id="done-list"></ul>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let STATE = null, SLOT = null, INTENT = null, AUDIO = null, REC = null, CHUNKS = [];
+
+const ROLES = ["working","warmup","drop","unknown"];
+const KINDS = [["kg","quilos"],["pin","placa"],["added","somado ao corpo"],
+               ["bodyweight","só o corpo"],["unknown","não diz"]];
+
+async function api(path, body){
+  const r = await fetch(path, body ? {method:"POST",headers:{"Content-Type":"application/json"},
+                                      body:JSON.stringify(body)} : {});
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+
+function pickNext(){
+  return STATE.slots.find(s => s.done < s.n) || STATE.slots[0];
+}
+
+function render(){
+  $("#bar").style.width = (100*STATE.n/STATE.total) + "%";
+  $("#counts").textContent = `${STATE.n}/${STATE.total} frases · ${STATE.n_audio}/${STATE.total_audio} com áudio`;
+
+  $("#nav").innerHTML = "";
+  for (const s of STATE.slots){
+    const b = document.createElement("button");
+    b.className = "slot";
+    b.setAttribute("aria-current", SLOT && s.key === SLOT.key);
+    b.innerHTML = `<div class="k"><span>${s.key}</span>
+      <span class="n ${s.done>=s.n?'full':''}">${s.done}/${s.n}</span></div>
+      <small>${s.intent}${s.audio?` · áudio ${s.done_audio}/${s.audio}`:""}</small>`;
+    b.onclick = () => { SLOT = s; INTENT = s.intent; render(); };
+    $("#nav").append(b);
+  }
+
+  $("#s-intent").textContent = SLOT.intent + (SLOT.audio ? "  ·  grave o áudio quando puder" : "");
+  $("#s-text").textContent = SLOT.situation;
+  $("#s-why").textContent = SLOT.why;
+
+  $("#intents").innerHTML = "";
+  for (const i of STATE.intents){
+    const c = document.createElement("button");
+    c.className = "chip"; c.textContent = i;
+    c.setAttribute("aria-pressed", i === INTENT);
+    c.onclick = () => { INTENT = i; render(); };
+    $("#intents").append(c);
+  }
+
+  $("#extract-box").hidden = !SLOT.extract;
+  if (SLOT.extract && !$("#sets").children.length) addSet();
+
+  $("#done-n").textContent = `(${STATE.cases.length})`;
+  $("#done-list").innerHTML = "";
+  for (const c of [...STATE.cases].reverse()){
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="id">${c.id}</span>
+      <span class="t">${c.audio ? "🔊 " : ""}${(c.text||"").replace(/</g,"&lt;")}</span>
+      <button class="x" title="apagar">✕</button>`;
+    li.querySelector(".x").onclick = async () => {
+      STATE = (await api("/api/delete", {id:c.id})).state; render();
+    };
+    $("#done-list").append(li);
+  }
+}
+
+function addSet(){
+  const row = document.createElement("div");
+  row.className = "setrow";
+  row.innerHTML = `
+    <select class="kind">${KINDS.map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select>
+    <input class="val" type="number" step="any" placeholder="carga">
+    <input class="reps" type="number" placeholder="reps">
+    <input class="rir" type="number" placeholder="sobrou">
+    <select class="role">${ROLES.map(r=>`<option>${r}</option>`).join("")}</select>
+    <button class="x ghost" style="padding:6px 10px">✕</button>`;
+  row.querySelector(".x").onclick = () => row.remove();
+  $("#sets").append(row);
+}
+
+function readSets(){
+  return [...$("#sets").children].map(r => ({
+    load_kind: r.querySelector(".kind").value,
+    load_value: r.querySelector(".val").value,
+    reps: r.querySelector(".reps").value,
+    rir: r.querySelector(".rir").value,
+    role: r.querySelector(".role").value,
+  })).filter(s => s.load_value !== "" || s.reps !== "" || s.rir !== "");
+}
+
+function clearForm(){
+  $("#text").value = ""; AUDIO = null;
+  $("#player").hidden = true; $("#drop").hidden = true;
+  $("#rec-status").textContent = "clique para gravar — ou só escreva abaixo";
+  $("#exercise").value = ""; $("#sets").innerHTML = ""; if (SLOT.extract) addSet();
+}
+
+// ---- recording -------------------------------------------------------
+async function toggleRec(){
+  if (REC && REC.state === "recording"){ REC.stop(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch(e){ $("#rec-status").textContent = "sem microfone: " + e.message; return; }
+  CHUNKS = [];
+  REC = new MediaRecorder(stream);
+  REC.ondataavailable = e => CHUNKS.push(e.data);
+  REC.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    $("#mic").classList.remove("on");
+    const blob = new Blob(CHUNKS, {type: REC.mimeType});
+    const ext = (REC.mimeType.split(";")[0].split("/")[1] || "webm");
+    const b64 = await new Promise(res => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result.split(",")[1]);
+      fr.readAsDataURL(blob);
+    });
+    AUDIO = {b64, ext};
+    $("#player").src = URL.createObjectURL(blob);
+    $("#player").hidden = false; $("#drop").hidden = false;
+    $("#rec-status").textContent = "transcrevendo…";
+    try {
+      const {text} = await api("/api/transcribe", {audio_b64:b64, audio_ext:ext});
+      if (!$("#text").value.trim()) $("#text").value = text;
+      $("#rec-status").textContent = "transcrito — corrija se precisar";
+    } catch(e){ $("#rec-status").textContent = "transcrição falhou: " + e.message; }
+  };
+  REC.start();
+  $("#mic").classList.add("on");
+  $("#rec-status").textContent = "gravando… clique para parar";
+}
+
+$("#mic").onclick = toggleRec;
+$("#drop").onclick = () => { AUDIO=null; $("#player").hidden=true; $("#drop").hidden=true;
+                             $("#rec-status").textContent="áudio descartado"; };
+$("#addset").onclick = addSet;
+$("#skip").onclick = () => {
+  const i = STATE.slots.indexOf(SLOT);
+  SLOT = STATE.slots[(i+1) % STATE.slots.length]; INTENT = SLOT.intent;
+  clearForm(); render();
+};
+
+$("#save").onclick = async () => {
+  const msg = $("#msg");
+  msg.className = "msg"; msg.textContent = "salvando…";
+  try {
+    const payload = {
+      slot: SLOT.key, intent: INTENT, text: $("#text").value,
+      audio_b64: AUDIO && AUDIO.b64, audio_ext: AUDIO && AUDIO.ext,
+    };
+    if (SLOT.extract) payload.extract = {exercise: $("#exercise").value.trim(), sets: readSets()};
+    const r = await api("/api/case", payload);
+    STATE = r.state;
+    msg.className = "msg ok"; msg.textContent = "salvo: " + r.id;
+    SLOT = pickNext(); INTENT = SLOT.intent;
+    clearForm(); render();
+    setTimeout(() => { msg.textContent = ""; }, 2500);
+  } catch(e){ msg.className = "msg err"; msg.textContent = e.message; }
+};
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("#save").click();
+    return;
+  }
+  if (e.code === "Space"){ e.preventDefault(); toggleRec(); }
+});
+
+(async () => {
+  STATE = await api("/api/state");
+  SLOT = pickNext(); INTENT = SLOT.intent;
+  if (!STATE.transcription) $("#rec-status").textContent = "transcrição desligada — escreva o texto";
+  render();
+})();
+</script>
+</body>
+</html>

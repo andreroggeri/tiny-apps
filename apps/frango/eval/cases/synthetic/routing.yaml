@@ -1,0 +1,42 @@
+# Routing-only cases: the intents that carry no set to extract.
+version: 1
+cases:
+  - id: syn-deviation-01
+    text: "a máquina de supino está ocupada, vou fazer com halteres"
+    intent: deviation
+    tags: [synthetic, substitution]
+
+  - id: syn-deviation-02
+    text: "hoje vou fazer só três séries, estou sem tempo"
+    intent: deviation
+    tags: [synthetic, cut-short]
+
+  - id: syn-question-01
+    text: "quanto eu fiz nesse exercício na semana passada?"
+    intent: question
+    tags: [synthetic, history]
+
+  - id: syn-question-02
+    text: "qual é o próximo exercício?"
+    intent: question
+    tags: [synthetic, plan]
+
+  - id: syn-session-01
+    text: "acabei o treino de hoje"
+    intent: session_control
+    tags: [synthetic, end]
+
+  - id: syn-session-02
+    text: "bora começar o treino A"
+    intent: session_control
+    tags: [synthetic, start]
+
+  - id: syn-oos-01
+    text: "que horas abre a academia amanhã?"
+    intent: out_of_scope
+    tags: [synthetic]
+
+  - id: syn-oos-02
+    text: "bom dia, tudo bem?"
+    intent: out_of_scope
+    tags: [synthetic]
