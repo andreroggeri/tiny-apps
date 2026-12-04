@@ -1,0 +1,135 @@
+# Every model this harness can be pointed at.
+#
+# Adding next week's release is a block in here, not code. API keys come from
+# the environment (OPENROUTER_API_KEY, GROQ_API_KEY) so this file stays
+# committable, the same way every other app in this repo keeps secrets out of
+# its config.
+
+pharos: &pharos
+  base_url: http://192.168.15.5:8080
+
+backends:
+  # ---------------------------------------------------------- llama-server
+  # json_schema compiles to a GBNF grammar enforced from the first token, so
+  # well-formed output is guaranteed. The accuracy question is separate.
+
+  qwen38-27b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Qwen3.8-27B-Q8_0-Instruct
+
+  qwen35-2b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Qwen3.5-2B-Q4_K_M
+
+  qwen35-4b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Qwen3.5-4B-Q4_K_M
+
+  qwen35-9b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Qwen3.5-9B-Q4_K_M
+
+  # The MoE thesis from #11: 3B active, 35B of knowledge. Generation
+  # dominates latency on this hardware, so this is the shape to beat.
+  qwen35-35b-a3b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Qwen3.5-35B-A3B-Q4_K_M
+
+  qwen36-35b-a3b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Qwen3.6-35B-A3B-UD-Q4_K_M
+
+  gemma4-31b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: gemma-4-31B-it-qat-UD-Q4_K_XL
+
+  gemma4-26b-a4b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: gemma-4-26B-A4B-it-UD-Q4_K_M
+
+  # The accuracy ceiling, not a candidate for the hot path.
+  gptoss-120b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: gpt-oss-120b-Q4_K_M
+
+  # ------------------------------------------------------- the tools path
+  # Measured apart from json_schema on purpose: a model whose chat template
+  # carries no tool syntax makes llama.cpp drop the tools array silently, and
+  # that failure must not be averaged into a schema number.
+
+  qwen38-27b-tools:
+    kind: llama_server_tools
+    <<: *pharos
+    model: Qwen3.8-27B-Q8_0-Instruct
+
+  gemma4-31b-tools:
+    kind: llama_server_tools
+    <<: *pharos
+    model: gemma-4-31B-it-qat-UD-Q4_K_XL
+
+  # ---------------------------------------------------------------- audio
+  # One hop: the voice note goes in, the typed row comes out. #19.
+
+  gemma4-e4b-audio:
+    kind: llama_server_audio
+    <<: *pharos
+    model: gemma-4-E4B-it-Q4_K_M
+
+  gemma4-e2b-audio:
+    kind: llama_server_audio
+    <<: *pharos
+    model: gemma-4-E2B-it-Q4_K_M
+
+  # -------------------------------------------------------------- two-hop
+  # The shape #7 assumed. Same ground truth, so the comparison is honest.
+
+  groq-whisper-qwen38:
+    kind: two_hop
+    text: qwen38-27b-schema
+    asr:
+      base_url: https://api.groq.com/openai/v1
+      model: whisper-large-v3-turbo
+      api_key_env: GROQ_API_KEY
+      language: pt
+
+  # Local ASR. Point base_url at whisper-server once it is running on pharos.
+  local-whisper-qwen38:
+    kind: two_hop
+    text: qwen38-27b-schema
+    asr:
+      base_url: http://192.168.15.5:8081/v1
+      model: whisper-large-v3
+      language: pt
+
+  # --------------------------------------------------------------- hosted
+  # Needs OPENROUTER_API_KEY. Prices are per million tokens and go stale --
+  # check them before quoting a cost figure.
+
+  or-gemini-flash:
+    kind: openrouter
+    model: google/gemini-2.5-flash
+    prompt_usd_per_mtok: 0.30
+    completion_usd_per_mtok: 2.50
+
+  or-gpt-mini:
+    kind: openrouter
+    model: openai/gpt-5-mini
+    prompt_usd_per_mtok: 0.25
+    completion_usd_per_mtok: 2.00
+
+  # ------------------------------------------------- decision model (SDK)
+  # Routing only; a decision model has no extraction to give. Needs
+  # `uv sync --extra laya`. The leading candidate from #21.
+
+  laya-pt-es:
+    kind: laya
+    model: telepatia-ai/laya-pt-es-typed

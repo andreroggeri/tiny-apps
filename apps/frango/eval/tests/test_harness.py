@@ -1,0 +1,209 @@
+"""Enough tests that a refactor cannot quietly change a number."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+from frangoeval import cases as cs
+from frangoeval import metrics, schemas, shots
+from frangoeval.backends import build, load_config
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SYNTHETIC = ROOT / "cases" / "synthetic"
+
+
+# ------------------------------------------------------------------- corpus
+
+
+def test_synthetic_corpus_loads_and_covers_every_intent():
+    loaded = cs.load(SYNTHETIC)
+    assert loaded
+    seen = {c.intent for c in loaded}
+    assert seen == set(schemas.INTENTS), f"intents with no case: {set(schemas.INTENTS) - seen}"
+
+
+def test_duplicate_ids_are_rejected(tmp_path):
+    (tmp_path / "a.yaml").write_text(
+        "cases:\n  - {id: x, text: oi, intent: out_of_scope}\n", encoding="utf-8")
+    (tmp_path / "b.yaml").write_text(
+        "cases:\n  - {id: x, text: ola, intent: out_of_scope}\n", encoding="utf-8")
+    with pytest.raises(cs.CaseError, match="duplicate"):
+        cs.load(tmp_path)
+
+
+def test_an_intent_outside_the_set_is_rejected(tmp_path):
+    (tmp_path / "a.yaml").write_text(
+        "cases:\n  - {id: x, text: oi, intent: banana}\n", encoding="utf-8")
+    with pytest.raises(cs.CaseError, match="intent"):
+        cs.load(tmp_path)
+
+
+def test_a_role_outside_the_glossary_is_rejected(tmp_path):
+    (tmp_path / "a.yaml").write_text(
+        "cases:\n  - id: x\n    text: oi\n    intent: set_log\n"
+        "    extract: {sets: [{role: main}]}\n", encoding="utf-8")
+    with pytest.raises(cs.CaseError, match="glossary role"):
+        cs.load(tmp_path)
+
+
+def test_drop_set_flattens_to_two_sets():
+    by_id = {c.id: c for c in cs.load(SYNTHETIC)}
+    flat = cs.flatten_extract(by_id["syn-drop-01"].extract)
+    assert flat["set_count"] == 2
+    assert flat["load_value"] == 30.0
+    assert flat["role"] == "working"
+
+
+def test_a_pin_load_is_not_kilos():
+    by_id = {c.id: c for c in cs.load(SYNTHETIC)}
+    flat = cs.flatten_extract(by_id["syn-pin-01"].extract)
+    assert flat["load_kind"] == "pin" and flat["load_value"] == 5.0
+
+
+# ------------------------------------------------------------------ metrics
+
+
+def test_cold_calls_stay_out_of_the_warm_percentiles():
+    recs = [
+        {"latency_ms": 100, "cold": False},
+        {"latency_ms": 120, "cold": False},
+        {"latency_ms": 9000, "cold": True},
+    ]
+    lat = metrics.latency(recs)
+    assert lat.n_warm == 2 and lat.n_cold == 1
+    assert lat.p50_ms == 110
+    assert lat.cold_p50_ms == 9000
+    assert lat.cold_penalty_ms == 8890
+
+
+def test_percentile_interpolates():
+    assert metrics.percentile([1, 2, 3, 4], 50) == 2.5
+    assert metrics.percentile([], 50) is None
+
+
+def test_validity_is_independent_of_accuracy():
+    recs = [
+        {"valid": True, "expected_intent": "set_log", "parsed": {"intent": "question"}},
+        {"valid": False, "expected_intent": "set_log", "error": "no tool_calls"},
+    ]
+    v = metrics.validity(recs)
+    r = metrics.routing(recs, schemas.INTENTS)
+    assert v["rate"] == 0.5
+    assert r["accuracy"] == 0.0  # well-formed and wrong is still wrong
+    assert v["failures"] == {"no tool_calls": 1}
+
+
+def test_an_invalid_answer_shows_up_in_the_confusion_matrix():
+    recs = [{"valid": False, "expected_intent": "set_log", "error": "invalid JSON"}]
+    r = metrics.routing(recs, schemas.INTENTS)
+    assert r["confusion"]["set_log"]["«invalid»"] == 1
+
+
+def test_fields_both_sides_leave_empty_count_as_correct():
+    recs = [{
+        "valid": True,
+        "expected_fields": {f: None for f in cs.EXTRACT_FIELDS},
+        "actual_fields": {f: None for f in cs.EXTRACT_FIELDS},
+    }]
+    e = metrics.extraction(recs)
+    assert e["exact_row_accuracy"] == 1.0
+
+
+def test_one_wrong_field_breaks_the_row_but_not_the_others():
+    exp = {f: None for f in cs.EXTRACT_FIELDS} | {"reps": 12.0, "load_value": 60.0}
+    got = dict(exp) | {"rir": 3.0}
+    e = metrics.extraction([{"valid": True, "expected_fields": exp, "actual_fields": got}])
+    assert e["exact_row_accuracy"] == 0.0
+    assert e["per_field"]["reps"]["accuracy"] == 1.0
+    assert e["per_field"]["rir"]["accuracy"] == 0.0
+
+
+def test_a_perfectly_confident_and_perfectly_right_backend_has_zero_error():
+    recs = [
+        {"expected_intent": "set_log", "probabilities": {"set_log": 1.0, "question": 0.0}},
+        {"expected_intent": "question", "probabilities": {"set_log": 0.0, "question": 1.0}},
+    ]
+    c = metrics.calibration(recs)
+    assert c["brier_top_label"] == pytest.approx(0.0)
+    assert c["ece"] == pytest.approx(0.0)
+
+
+def test_overconfidence_shows_up_as_calibration_error():
+    recs = [
+        {"expected_intent": "set_log", "probabilities": {"set_log": 0.95, "question": 0.05}},
+        {"expected_intent": "question", "probabilities": {"set_log": 0.95, "question": 0.05}},
+    ]
+    c = metrics.calibration(recs)
+    assert c["ece"] == pytest.approx(0.45)  # 95% sure, right half the time
+
+
+def test_calibration_is_none_without_probabilities():
+    assert metrics.calibration([{"expected_intent": "set_log"}]) is None
+
+
+def test_cost_per_thousand_calls():
+    c = metrics.cost([{"cost_usd": 0.001}, {"cost_usd": 0.003}])
+    assert c["usd_per_1k_calls"] == pytest.approx(2.0)
+
+
+# -------------------------------------------------------------------- shots
+
+
+def test_a_case_never_retrieves_itself():
+    loaded = cs.load(SYNTHETIC)
+    picked = shots.select(loaded[0], loaded, 3, strategy="random")
+    assert loaded[0].id not in {c.id for c in picked}
+    assert len(picked) == 3
+
+
+def test_zero_shots_is_empty():
+    loaded = cs.load(SYNTHETIC)
+    assert shots.select(loaded[0], loaded, 0, strategy="random") == []
+
+
+def test_examples_become_alternating_turns():
+    loaded = cs.load(SYNTHETIC)
+    msgs = shots.as_messages(loaded[:2], "route")
+    assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant"]
+    assert loaded[0].intent in msgs[1]["content"]
+
+
+# ----------------------------------------------------------------- backends
+
+
+def test_every_configured_backend_builds():
+    config = load_config(ROOT / "backends.yaml")
+    assert config
+    for name in config:
+        b = build(name, config)
+        p = b.provenance()
+        assert p["backend"] == name and "kind" in p
+        b.close()
+
+
+def test_a_text_backend_declines_an_audio_call():
+    from frangoeval.backends import Call
+
+    config = load_config(ROOT / "backends.yaml")
+    text = build("qwen38-27b-schema", config)
+    audio = build("gemma4-e4b-audio", config)
+    call = Call(task="extract", text=None, audio=pathlib.Path("x.ogg"))
+    assert not text.supports(call)
+    assert audio.supports(call)
+    text.close()
+    audio.close()
+
+
+def test_a_decision_model_declines_extraction():
+    from frangoeval.backends import Call
+
+    config = load_config(ROOT / "backends.yaml")
+    b = build("laya-pt-es", config)
+    assert b.supports(Call(task="route", text="oi"))
+    assert not b.supports(Call(task="extract", text="oi"))
+    b.close()

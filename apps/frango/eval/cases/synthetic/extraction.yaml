@@ -1,0 +1,94 @@
+# Set extraction: the fields a message gives up. Plain pt-BR on purpose.
+version: 1
+cases:
+  - id: syn-kg-01
+    text: "fiz 12 repetições com 60 quilos no supino inclinado, sobraram duas"
+    intent: set_log
+    tags: [synthetic, clean, kg]
+    extract:
+      exercise: "supino inclinado"
+      sets:
+        - load: { kind: kg, value: 60 }
+          reps: 12
+          rir: 2
+          role: working
+
+  - id: syn-kg-02
+    # No RIR and no exercise: not saying what was not said is the right answer.
+    text: "10 repetições com 80 quilos"
+    intent: set_log
+    tags: [synthetic, partial]
+    extract:
+      exercise: null
+      sets:
+        - load: { kind: kg, value: 80 }
+          reps: 10
+          rir: null
+          role: working
+
+  - id: syn-pin-01
+    # A pin machine: the number is a stack position, not kilos.
+    text: "puxada na frente, placa 5, 12 repetições"
+    intent: set_log
+    tags: [synthetic, pin]
+    extract:
+      exercise: "puxada na frente"
+      sets:
+        - load: { kind: pin, value: 5 }
+          reps: 12
+          rir: null
+          role: working
+
+  - id: syn-added-01
+    # Weight added to bodyweight. "+10 kg on a chin-up" is not a 10 kg chin-up.
+    text: "barra fixa com 10 quilos presos, 8 repetições"
+    intent: set_log
+    tags: [synthetic, added]
+    extract:
+      exercise: "barra fixa"
+      sets:
+        - load: { kind: added, value: 10 }
+          reps: 8
+          rir: null
+          role: working
+
+  - id: syn-warmup-01
+    text: "fiz um aquecimento com 20 quilos, 15 repetições"
+    intent: set_log
+    tags: [synthetic, warmup]
+    extract:
+      exercise: null
+      sets:
+        - load: { kind: kg, value: 20 }
+          reps: 15
+          rir: null
+          role: warmup
+
+  - id: syn-drop-01
+    # A drop set is several sets, not one. set_count is where this breaks.
+    text: "drop no rosca direta: 30 quilos por 10, caiu pra 20 e fiz mais 8"
+    intent: set_log
+    tags: [synthetic, drop, multi-set]
+    extract:
+      exercise: "rosca direta"
+      sets:
+        - load: { kind: kg, value: 30 }
+          reps: 10
+          rir: null
+          role: working
+        - load: { kind: kg, value: 20 }
+          reps: 8
+          rir: null
+          role: drop
+
+  - id: syn-correction-01
+    text: "não, era 50 quilos e não 60"
+    intent: correction
+    tags: [synthetic, correction]
+    extract:
+      exercise: null
+      sets:
+        - load: { kind: kg, value: 50 }
+          reps: null
+          rir: null
+          role: working
