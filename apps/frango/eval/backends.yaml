@@ -126,6 +126,80 @@ backends:
     prompt_usd_per_mtok: 0.25
     completion_usd_per_mtok: 2.00
 
+  # ---------------------------------------------- decision models (GGUF)
+  # Not downloaded yet. Each `model` is the GGUF's filename without the
+  # extension, which is how pharos names its aliases -- adjust if the router
+  # preset names it differently. Routing only: a decision model has no
+  # extraction to give, so run these with --task route.
+
+  jebadiah-4b-v2:
+    kind: llama_server_schema
+    <<: *pharos
+    model: jebadiah-4b-v2-Q8_0
+
+  mapika-decider-2b:
+    kind: llama_server_schema
+    <<: *pharos
+    model: decider-2b-v12-Q8_0
+
+  kev-4b:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Kev-4B-Q8_0
+
+  # Best calibration in the field per #21 (ECE 0.0116), which is the property
+  # the router actually needs -- but llama-server emits no logprobs here, so
+  # the Brier/ECE columns stay empty on this path. Measured through the SDK
+  # backend instead, or via a logprob shim.
+  d1-2b:
+    kind: llama_server_schema
+    <<: *pharos
+    model: d1-2B-Q8_0
+
+  laya-gguf:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Laya-Q8_0
+
+  julia-1:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Julia-1-Q8_0
+
+  # The routing accuracy ceiling that still fits in a GGUF.
+  pplx-decider-flash:
+    kind: llama_server_schema
+    <<: *pharos
+    model: decider-flash-v1.2-q8_0
+
+  # The only natively pt-BR-evaluated candidate in #21's sweep.
+  martelo-1:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Martelo-1.Q8_0
+
+  # ------------------------------------------------------ audio decision
+  # One hop, audio straight to a typed decision. Needs llama.cpp b11960+.
+
+  d1-omni-2b-audio:
+    kind: llama_server_audio
+    <<: *pharos
+    model: d1-Omni-2B-Q8_0
+
+  # ---------------------------------------------------------- Qwen4 MoE
+  # #11's MoE thesis: 3B active, 35B of knowledge. Needs a build that can
+  # load `qwen4_moe` -- b11804 cannot.
+
+  qwen4-35b-a3b-schema:
+    kind: llama_server_schema
+    <<: *pharos
+    model: Qwen4-35B-A3B-UD-Q4_K_M
+
+  qwen4-35b-a3b-tools:
+    kind: llama_server_tools
+    <<: *pharos
+    model: Qwen4-35B-A3B-UD-Q4_K_M
+
   # ------------------------------------------------- decision model (SDK)
   # Routing only; a decision model has no extraction to give. Needs
   # `uv sync --extra laya`. The leading candidate from #21.
